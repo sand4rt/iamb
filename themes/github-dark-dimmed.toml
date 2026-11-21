@@ -40,7 +40,6 @@ colors = [
 
 [theme.default]
 color = "#ADBAC7"
-background = "#22272E"
 
 [theme.completion]
 default.background = "#373E47"
