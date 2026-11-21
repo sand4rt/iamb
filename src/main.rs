@@ -82,7 +82,7 @@ fn config_tab_to_desc(
     store: &mut ProgramStore,
 ) -> IambResult<WindowLayoutDescription<IambInfo>> {
     let desc = match layout {
-        config::WindowLayout::Window { window } => {
+        config::WindowLayout::Window { window, length, .. } => {
             let window = match window {
                 config::WindowPath::UserId(user_id) => {
                     if let Some(dm) = store.application.worker.client.get_dm_room(&user_id) {
@@ -99,15 +99,15 @@ fn config_tab_to_desc(
                 config::WindowPath::Window(id) => id,
             };
 
-            WindowLayoutDescription::Window { window, length: None }
+            WindowLayoutDescription::Window { window, length }
         },
-        config::WindowLayout::Split { split } => {
+        config::WindowLayout::Split { split, length } => {
             let children = split
                 .into_iter()
                 .map(|child| config_tab_to_desc(child, store))
                 .collect::<IambResult<Vec<_>>>()?;
 
-            WindowLayoutDescription::Split { children, length: None }
+            WindowLayoutDescription::Split { children, length }
         },
     };
 
@@ -201,7 +201,7 @@ fn setup_screen(
             }
         },
         config::Layout::New => {},
-        config::Layout::Config { tabs } => {
+        config::Layout::Config { tabs, .. } => {
             let mut list = FocusList::default();
 
             for tab in tabs.into_iter() {
@@ -507,7 +507,25 @@ impl Application {
             Action::Macro(act) => self.bindings.macro_command(&act, &ctx, store)?,
             Action::Scroll(style) => self.screen.scroll(&style, &ctx, store)?,
             Action::ShowInfoMessage(info) => Some(info),
-            Action::Window(cmd) => self.screen.window_command(&cmd, &ctx, store)?,
+            Action::Window(cmd) => {
+                if let (
+                    Some(target),
+                    WindowAction::Switch(OpenTarget::Application(IambId::Room(..)), flags),
+                ) = (store.application.settings.layout.room_target(), &cmd)
+                {
+                    self.screen.switch_window_at(
+                        target,
+                        match &cmd {
+                            WindowAction::Switch(target, _) => target,
+                            _ => unreachable!(),
+                        },
+                        *flags,
+                        store,
+                    )?
+                } else {
+                    self.screen.window_command(&cmd, &ctx, store)?
+                }
+            },
 
             Action::Jump(l, dir, count) => {
                 let count = ctx.resolve(&count);

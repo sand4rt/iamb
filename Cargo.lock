@@ -3888,8 +3888,6 @@ dependencies = [
 [[package]]
 name = "modalkit-ratatui"
 version = "0.0.32"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "40ef715586403fb4ff1fccf77ef0742940d39abe24bf5f653a2586376edaefc6"
 dependencies = [
  "crossterm 0.29.0",
  "enum-map",

@@ -90,7 +90,7 @@ default-features = false
 #rev = "31158b7b759ef6f4b3c0d56305fa8a68365d8a96"
 
 [dependencies.modalkit-ratatui]
-version = "0.0.32"
+path = ".modalkit-ratatui-src"
 #git = "https://github.com/ulyssa/modalkit"
 #rev = "31158b7b759ef6f4b3c0d56305fa8a68365d8a96"
 

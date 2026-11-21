@@ -101,6 +101,8 @@ enable_title = true
 # Specify a specific tab and window layout to use every time iamb starts:
 [layout]
 style = "config"
+# Room selections from list windows can be redirected into a named pane.
+open_rooms_in = "main"
 
 [[layout.tabs]]
 window = "iamb://dms"
@@ -110,8 +112,8 @@ window = "iamb://rooms"
 
 [[layout.tabs]]
 split = [
-    { "window" = "#iamb-users:0x.badd.cafe" },
-    { "window" = "#iamb-dev:0x.badd.cafe" }
+    { "window" = "#iamb-users:0x.badd.cafe", "role" = "main" },
+    { "window" = "iamb://chats", "length" = 28 }
 ]
 
 # Map specific key inputs to other keys:

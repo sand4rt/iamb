@@ -1506,8 +1506,36 @@ pub enum WindowPath {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum WindowLayout {
-    Window { window: WindowPath },
-    Split { split: Vec<WindowLayout> },
+    Window {
+        window: WindowPath,
+        #[serde(default)]
+        length: Option<u16>,
+        #[serde(default)]
+        role: Option<String>,
+    },
+    Split {
+        split: Vec<WindowLayout>,
+        #[serde(default)]
+        length: Option<u16>,
+    },
+}
+
+impl WindowLayout {
+    fn collect_roles(&self, roles: &mut BTreeMap<String, usize>, next: &mut usize) {
+        match self {
+            Self::Window { role, .. } => {
+                if let Some(role) = role {
+                    roles.insert(role.clone(), *next);
+                }
+                *next += 1;
+            },
+            Self::Split { split, .. } => {
+                for child in split {
+                    child.collect_roles(roles, next);
+                }
+            },
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
@@ -1521,7 +1549,23 @@ pub enum Layout {
     New,
 
     /// Open the window layouts described under `tabs`.
-    Config { tabs: Vec<WindowLayout> },
+    Config {
+        tabs: Vec<WindowLayout>,
+        #[serde(default)]
+        open_rooms_in: Option<String>,
+    },
+}
+
+impl Layout {
+    pub fn room_target(&self) -> Option<usize> {
+        let Self::Config { tabs, open_rooms_in: Some(target) } = self else {
+            return None;
+        };
+        let tab = tabs.first()?;
+        let mut roles = BTreeMap::new();
+        tab.collect_roles(&mut roles, &mut 0);
+        roles.get(target).copied()
+    }
 }
 
 #[derive(Default, Clone, Deserialize)]
@@ -2399,7 +2443,8 @@ time_format = "%"
         )
         .unwrap();
         assert_eq!(res, Layout::Config {
-            tabs: vec![WindowLayout::Window { window: user.clone() }]
+            tabs: vec![WindowLayout::Window { window: user.clone(), length: None, role: None }],
+            open_rooms_in: None,
         });
 
         let res: Layout = serde_json::from_str(
@@ -2422,20 +2467,33 @@ time_format = "%"
         .unwrap();
         let split1 = WindowLayout::Split {
             split: vec![
-                WindowLayout::Window { window: user.clone() },
-                WindowLayout::Window { window: alias },
+                WindowLayout::Window { window: user.clone(), length: None, role: None },
+                WindowLayout::Window { window: alias, length: None, role: None },
             ],
+            length: None,
         };
         let split2 = WindowLayout::Split {
-            split: vec![WindowLayout::Window { window: dms }, WindowLayout::Window {
-                window: welcome,
-            }],
+            split: vec![
+                WindowLayout::Window { window: dms, length: None, role: None },
+                WindowLayout::Window { window: welcome, length: None, role: None },
+            ],
+            length: None,
         };
         let split3 = WindowLayout::Split {
-            split: vec![WindowLayout::Window { window: room }, split2],
+            split: vec![
+                WindowLayout::Window { window: room, length: None, role: None },
+                split2,
+            ],
+            length: None,
         };
         let tabs = vec![split1, split3];
-        assert_eq!(res, Layout::Config { tabs });
+        assert_eq!(res, Layout::Config { tabs, open_rooms_in: None });
+
+        let res: Layout = serde_json::from_str(
+            r#"{"style":"config","open_rooms_in":"main","tabs":[{"split":[{"window":"iamb://welcome","role":"main"},{"window":"iamb://chats","length":28}]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(res.room_target(), Some(0));
     }
 
     #[test]

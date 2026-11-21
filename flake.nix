@@ -38,25 +38,13 @@
         craneLib = (crane.mkLib pkgs).overrideToolchain rustToolchain;
         craneLibNightly = (crane.mkLib pkgs).overrideToolchain rustNightly.toolchain;
 
-        src = lib.fileset.toSource {
-          root = ./.;
-          fileset = lib.fileset.unions [
-            (craneLib.fileset.commonCargoSources ./.)
-            ./src/windows/welcome.md
-
-            ./docs/iamb.1
-            ./docs/iamb.5
-            ./docs/iamb.svg
-            ./docs/iamb.metainfo.xml
-            ./iamb.desktop
-          ];
-        };
+        src = lib.cleanSource ./.;
 
         commonArgs = rec {
           inherit src;
           strictDeps = true;
           pname = "iamb";
-          version = self.shortRev or self.dirtyShortRev;
+          version = self.shortRev or self.dirtyShortRev or "dev";
 
           VERGEN_GIT_SHA = version;
         };
