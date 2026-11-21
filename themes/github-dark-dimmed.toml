@@ -41,6 +41,10 @@ colors = [
 [theme.default]
 color = "#ADBAC7"
 
+[theme.selected]
+background = "#2D333B"
+modifiers = ["~reversed"]
+
 [theme.completion]
 default.background = "#373E47"
 default.color = "#768390"
