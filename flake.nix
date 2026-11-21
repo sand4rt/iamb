@@ -57,7 +57,7 @@
         iamb = craneLib.buildPackage (commonArgs // {
           inherit cargoArtifacts;
 
-          nativeBuildInputs = [ pkgs.installShellFiles ];
+          nativeBuildInputs = [ pkgs.installShellFiles pkgs.makeWrapper ];
           postInstall = ''
             mkdir -p completions
             ./target/release/iamb --completions zsh > completions/_iamb
@@ -70,6 +70,8 @@
             install -D $src/docs/iamb.metainfo.xml $out/share/appdata/chat.iamb.iamb.appdata.xml
             install -D $src/iamb.desktop -t $out/share/applications
             install -D $src/themes/*.toml -t $out/share/iamb/themes
+            wrapProgram $out/bin/iamb \
+              --prefix XDG_DATA_DIRS : $out/share
           '';
 
           meta = {
