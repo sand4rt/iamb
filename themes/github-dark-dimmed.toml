@@ -1,0 +1,79 @@
+# github-dark-dimmed theme for iamb
+#
+# You can place this directly in your `~/.config/iamb/themes` directory to make it
+# discoverable, or copy its contents directly into your `config.toml`.
+#
+# If you are looking to remix this file to make a derived theme, the colors were
+# picked and assigned as:
+#
+# COLOR_BG1 => Primary background (#22272E)
+# COLOR_BG2 => Alternate background (#2D333B)
+# COLOR_BG3 => Completion menu text, drawn reversed over COLOR_UI1 (#373E47)
+#
+# COLOR_UI1 => Window border color, completion menu background (#768390)
+# COLOR_UI2 => Window title color (#ADBAC7)
+#
+# COLOR_WARN1 => Errors, unencrypted, etc. - typically a red (#F47067)
+# COLOR_WARN2 => Redacted messages - typically a red or light orange (#768390)
+# COLOR_WARN3 => Unknown encryption status - typically a yellow (#DAAA3F)
+#
+# COLOR_GOOD1 => Encrypted indicator - typically a green (#57AB5A)
+#
+# COLOR_TEXT1 => Primary text color (#ADBAC7)
+# COLOR_TEXT2 => Contrast text color, should differ from COLOR_TEXT1 (#539BF5)
+# COLOR_TEXT3 => Alternate text color (#B083F0)
+# COLOR_TEXT4 => Alternate text color (#39C5CF)
+# COLOR_TEXT5 => Alternate text color (#C69026)
+#
+#
+[theme.users]
+colors = [
+    "#F47067",
+    "#E0823D",
+    "#DAAA3F",
+    "#57AB5A",
+    "#539BF5",
+    "#B083F0",
+    "#39C5CF",
+    "#C69026",
+]
+
+[theme.default]
+color = "#ADBAC7"
+background = "#22272E"
+
+[theme.completion]
+default.background = "#373E47"
+default.color = "#768390"
+selected.background = "#2D333B"
+selected.color = "#ADBAC7"
+
+[theme.timeline]
+redacted.color = "#768390"
+
+[theme.messages]
+code.color = "#539BF5"
+code.background = "#2D333B"
+emphasis.color = "#39C5CF"
+strong.color = "#B083F0"
+
+[theme.rooms]
+default.color = "#ADBAC7"
+labels.color = "#39C5CF"
+unread.name.color = "#539BF5"
+unread.number.color = "#39C5CF"
+mention.number.color = "#F47067"
+notification.number.color = "#DAAA3F"
+marked_unread.number.color = "#57AB5A"
+
+[theme.windows]
+border.color = "#768390"
+title.color = "#ADBAC7"
+
+[theme.encryption]
+icon_encrypted.color = "#57AB5A"
+icon_unencrypted.color = "#F47067"
+icon_unknown.color = "#DAAA3F"
+
+[theme.cmdbar]
+error.color = "#F47067"
