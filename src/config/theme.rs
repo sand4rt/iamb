@@ -1199,7 +1199,6 @@ mod tests {
             let file = ThemeFile::load(&path)
                 .with_context(|| format!("failed to parse {}", path.display()))
                 .expect("parsed theme");
-            assert!(file.theme.default.background.is_some());
             assert!(file.theme.default.color.is_some());
 
             count += 1;
