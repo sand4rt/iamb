@@ -196,6 +196,9 @@ where
     /// Style to use when rendering the widget.
     style: Style,
 
+    /// Style to apply across the full width of the selected row.
+    selected_style: Style,
+
     /// Whether or not the widget should be considered focused.
     focused: bool,
 
@@ -1320,6 +1323,7 @@ where
     pub fn new(store: &'a mut Store<I>) -> Self {
         List {
             style: Style::default(),
+            selected_style: Style::default(),
             focused: false,
             empty_message: None,
             empty_alignment: Alignment::Left,
@@ -1331,6 +1335,12 @@ where
     /// Set the default style for cells within this [List].
     pub fn style(mut self, style: Style) -> Self {
         self.style = style;
+        self
+    }
+
+    /// Set the style applied across the full width of the selected row.
+    pub fn selected_style(mut self, style: Style) -> Self {
+        self.selected_style = style;
         self
     }
 
@@ -1473,6 +1483,9 @@ where
         let x = area.left();
 
         for (idx, row, txt) in lines.into_iter() {
+            if self.focused && idx == state.cursor.position {
+                buf.set_style(Rect::new(x, y, area.width, 1), self.selected_style);
+            }
             let _ = buf.set_line(x, y, &txt, area.width);
 
             if row == 0 && idx == state.cursor.position {
