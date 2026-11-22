@@ -744,6 +744,7 @@ impl WindowOps<IambInfo> for IambWindow {
 
         let default_list_style = settings.theme.default;
         let default_rooms_style = settings.theme.rooms.default;
+        let selected_style = settings.theme.selected;
 
         match self {
             IambWindow::Room(state) => state.draw(area, buf, focused, store),
@@ -773,6 +774,7 @@ impl WindowOps<IambInfo> for IambWindow {
                     .empty_alignment(Alignment::Center)
                     .focus(focused)
                     .style(default_rooms_style)
+                    .selected_style(selected_style)
                     .render(area, buf, state);
             },
             IambWindow::MemberList(state, room_id, last_fetch) => {
@@ -815,6 +817,7 @@ impl WindowOps<IambInfo> for IambWindow {
                     .empty_alignment(Alignment::Center)
                     .focus(focused)
                     .style(default_list_style)
+                    .selected_style(selected_style)
                     .render(area, buf, state);
             },
             IambWindow::PinnedList(state, room_id, last_fetch) => {
@@ -843,6 +846,7 @@ impl WindowOps<IambInfo> for IambWindow {
                     .empty_alignment(Alignment::Center)
                     .focus(focused)
                     .style(default_list_style)
+                    .selected_style(selected_style)
                     .render(area, buf, state);
             },
             IambWindow::RoomList(state) => {
@@ -871,6 +875,7 @@ impl WindowOps<IambInfo> for IambWindow {
                     .empty_alignment(Alignment::Center)
                     .focus(focused)
                     .style(default_rooms_style)
+                    .selected_style(selected_style)
                     .render(area, buf, state);
             },
             IambWindow::ChatList(state) => {
@@ -900,6 +905,7 @@ impl WindowOps<IambInfo> for IambWindow {
                     .empty_alignment(Alignment::Center)
                     .focus(focused)
                     .style(default_rooms_style)
+                    .selected_style(selected_style)
                     .render(area, buf, state);
             },
             IambWindow::UnreadList(state) => {
@@ -930,6 +936,7 @@ impl WindowOps<IambInfo> for IambWindow {
                     .empty_alignment(Alignment::Center)
                     .focus(focused)
                     .style(default_rooms_style)
+                    .selected_style(selected_style)
                     .render(area, buf, state);
             },
             IambWindow::MentionsList(state) => {
@@ -960,6 +967,7 @@ impl WindowOps<IambInfo> for IambWindow {
                     .empty_alignment(Alignment::Center)
                     .focus(focused)
                     .style(default_rooms_style)
+                    .selected_style(selected_style)
                     .render(area, buf, state);
             },
             IambWindow::InvitesList(state) => {
@@ -990,6 +998,7 @@ impl WindowOps<IambInfo> for IambWindow {
                     .empty_alignment(Alignment::Center)
                     .focus(focused)
                     .style(default_rooms_style)
+                    .selected_style(selected_style)
                     .render(area, buf, state);
             },
             IambWindow::SpaceList(state) => {
@@ -1019,6 +1028,7 @@ impl WindowOps<IambInfo> for IambWindow {
                     .empty_alignment(Alignment::Center)
                     .focus(focused)
                     .style(default_rooms_style)
+                    .selected_style(selected_style)
                     .render(area, buf, state);
             },
             IambWindow::ToplevelSpaceList(state) => {
@@ -1060,6 +1070,7 @@ impl WindowOps<IambInfo> for IambWindow {
                     .empty_alignment(Alignment::Center)
                     .focus(focused)
                     .style(default_rooms_style)
+                    .selected_style(selected_style)
                     .render(area, buf, state);
             },
             IambWindow::VerifyList(state) => {
@@ -1083,6 +1094,7 @@ impl WindowOps<IambInfo> for IambWindow {
                     .empty_alignment(Alignment::Center)
                     .focus(focused)
                     .style(default_list_style)
+                    .selected_style(selected_style)
                     .render(area, buf, state);
             },
             IambWindow::Welcome(state) => state.draw(area, buf, focused, store),
