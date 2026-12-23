@@ -31,6 +31,7 @@ mod slot;
 mod tree;
 
 pub use self::layout::{
+    LayoutAxis,
     WindowLayout,
     WindowLayoutDescription,
     WindowLayoutRoot,

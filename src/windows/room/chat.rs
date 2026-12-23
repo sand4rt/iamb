@@ -111,6 +111,40 @@ impl ChatState {
         self.tbox.reset()
     }
 
+    fn draw_shared_input(
+        &mut self,
+        area: Rect,
+        buf: &mut Buffer,
+        focused: bool,
+        store: &mut ProgramStore,
+    ) {
+        let settings = &store.application.settings;
+        let theme = &settings.theme;
+        let encryption_indicator = settings.tunables.encryption.get_indicator(
+            EncryptionIndicatorLocation::PROMPT,
+            self.room().encryption_state(),
+            theme,
+        );
+        let input_prompt = settings.tunables.input_prompt.as_deref();
+        let prompt = match (focused, encryption_indicator, input_prompt) {
+            (false, Some(i), Some(p)) => Line::from(crate::util::space(i.width() + p.width())),
+            (true, Some(i), Some(p)) => Line::from(vec![i, Span::from(p)]),
+            (false, None, Some(p)) => Line::from(crate::util::space(p.width())),
+            (true, None, Some(p)) => Line::from(p),
+            (false, Some(i), None) => Line::from(crate::util::space(i.width())),
+            (true, Some(i), None) => Line::from(i),
+            (false, None, None) => Line::from(crate::util::space(2)),
+            (true, None, None) => Line::from("> "),
+        };
+
+        self.tbox.set_ignorecase(settings.tunables.ignorecase);
+        TextBox::new().style(theme.msgbar.default).prompt(prompt).oneline().render(
+            area,
+            buf,
+            &mut self.tbox,
+        );
+    }
+
     pub fn refresh_room(&mut self, store: &mut ProgramStore) {
         if let Some(room) = store.application.worker.client.get_room(self.id()) {
             self.room = room;
@@ -1065,6 +1099,17 @@ impl WindowOps<IambInfo> for ChatState {
         Chat::new(store).focus(focused).render(area, buf, self)
     }
 
+    fn draw_shared_input(
+        &mut self,
+        area: Rect,
+        buf: &mut Buffer,
+        focused: bool,
+        store: &mut ProgramStore,
+    ) -> bool {
+        self.draw_shared_input(area, buf, focused, store);
+        true
+    }
+
     fn dup(&self, store: &mut ProgramStore) -> Self {
         // XXX: I want each WindowSlot to have its own shared buffer, instead of each Room; need to
         // find a good way to pass that info here so that it can be part of the content id.
@@ -1325,9 +1370,6 @@ impl StatefulWidget for Chat<'_> {
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
         state.complete_pending_jump(self.store);
 
-        let settings = &self.store.application.settings;
-        let theme = &settings.theme;
-
         // Determine whether we have a description to show for the message bar.
         let desc_spans = match (&state.editing, &state.reply_to, state.thread()) {
             (None, None, None) => {
@@ -1370,9 +1412,8 @@ impl StatefulWidget for Chat<'_> {
         };
 
         // Determine the region to show each UI element.
-        let lines = state.tbox.has_lines(5).max(1) as u16;
         let drawh = area.height;
-        let texth = lines.min(drawh).clamp(1, 5);
+        let texth = 0;
         let desch = if desc_spans.is_some() {
             drawh.saturating_sub(texth).min(1)
         } else {
@@ -1382,43 +1423,11 @@ impl StatefulWidget for Chat<'_> {
 
         let scrollarea = Rect::new(area.x, area.y, area.width, scrollh);
         let descarea = Rect::new(area.x, scrollarea.y + scrollh, area.width, desch);
-        let textarea = Rect::new(area.x, descarea.y + desch, area.width, texth);
 
         // Render the message bar and any description for it.
         if let Some(desc_spans) = desc_spans {
             Paragraph::new(desc_spans).render(descarea, buf);
         }
-
-        let encryption_settings = &settings.tunables.encryption;
-        let encryption_indicator = encryption_settings.get_indicator(
-            EncryptionIndicatorLocation::PROMPT,
-            state.room().encryption_state(),
-            theme,
-        );
-        let input_prompt = settings.tunables.input_prompt.as_deref();
-        let prompt = match (self.focused, encryption_indicator, input_prompt) {
-            // User has both encryption indicator and custom prompt, combine them:
-            (false, Some(i), Some(p)) => Line::from(crate::util::space(i.width() + p.width())),
-            (true, Some(i), Some(p)) => Line::from(vec![i, Span::from(p)]),
-
-            // User has custom prompt, use that:
-            (false, None, Some(p)) => Line::from(crate::util::space(p.width())),
-            (true, None, Some(p)) => Line::from(p),
-
-            // User has encryption indicator, use that as prompt:
-            (false, Some(i), None) => Line::from(crate::util::space(i.width())),
-            (true, Some(i), None) => Line::from(i),
-
-            // User has no encryption indicator, no custom prompt, so show "> ":
-            (false, None, None) => Line::from(crate::util::space(2)),
-            (true, None, None) => Line::from("> "),
-        };
-
-        let tbox = TextBox::new().style(theme.msgbar.default).prompt(prompt);
-        state
-            .tbox
-            .set_ignorecase(self.store.application.settings.tunables.ignorecase);
-        tbox.render(textarea, buf, &mut state.tbox);
 
         // Render the message scrollback.
         let scrollback_style = self.store.application.settings.theme.timeline.default;

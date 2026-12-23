@@ -629,6 +629,9 @@ struct ThemeRooms {
     labels: Stylable,
 
     #[serde(default)]
+    tree_guides: Stylable,
+
+    #[serde(default)]
     unread: ThemeRoomsUnreads,
 
     #[serde(default)]
@@ -646,6 +649,7 @@ impl ThemeRooms {
         Self {
             default: self.default.merge(other.default),
             labels: self.labels.merge(other.labels),
+            tree_guides: self.tree_guides.merge(other.tree_guides),
             unread: self.unread.merge(other.unread),
             notification: self.notification.merge(other.notification),
             mention: self.mention.merge(other.mention),
@@ -656,6 +660,7 @@ impl ThemeRooms {
     fn values(self, base: Style) -> ThemeRoomsValues {
         let default = base.patch(self.default);
         let labels = default.patch(self.labels);
+        let tree_guides = default.patch(self.tree_guides);
 
         // Apply any inherited unread styling to the more specific notification types:
         let unread = self.unread;
@@ -667,6 +672,7 @@ impl ThemeRooms {
         ThemeRoomsValues {
             default,
             labels,
+            tree_guides,
             unread,
             notification,
             mention,
@@ -679,6 +685,7 @@ impl ThemeRooms {
 pub struct ThemeRoomsValues {
     pub default: Style,
     pub labels: Style,
+    pub tree_guides: Style,
     pub unread: ThemeRoomsUnreadsValues,
     pub notification: ThemeRoomsUnreadsValues,
     pub mention: ThemeRoomsUnreadsValues,

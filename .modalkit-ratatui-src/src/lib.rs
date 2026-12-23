@@ -214,6 +214,20 @@ pub trait WindowOps<I: ApplicationInfo>: TerminalCursor {
     /// Draw this window into the buffer for the prescribed area.
     fn draw(&mut self, area: Rect, buf: &mut Buffer, focused: bool, store: &mut Store<I>);
 
+    /// Draw this window's primary input in a screen-owned shared input area.
+    ///
+    /// Returns whether the window supplied an input. The default keeps input
+    /// rendering inside the window, preserving existing consumers.
+    fn draw_shared_input(
+        &mut self,
+        _area: Rect,
+        _buf: &mut Buffer,
+        _focused: bool,
+        _store: &mut Store<I>,
+    ) -> bool {
+        false
+    }
+
     /// Get completion candidates to show the user.
     fn get_completions(&self) -> Option<CompletionList>;
 

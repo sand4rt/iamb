@@ -6,12 +6,12 @@
 # If you are looking to remix this file to make a derived theme, the colors were
 # picked and assigned as:
 #
-# COLOR_BG1 => Primary background (#22272E)
-# COLOR_BG2 => Alternate background (#2D333B)
-# COLOR_BG3 => Completion menu text, drawn reversed over COLOR_UI1 (#373E47)
+# COLOR_BG1 => Primary background (#161B22)
+# COLOR_BG2 => Alternate background (#30363D)
+# COLOR_BG3 => Completion menu text (#484F58)
 #
-# COLOR_UI1 => Window border color, completion menu background (#768390)
-# COLOR_UI2 => Window title color (#ADBAC7)
+# COLOR_UI1 => Window separator color (#2D333B)
+# COLOR_UI2 => Window title color (#C9D1D9)
 #
 # COLOR_WARN1 => Errors, unencrypted, etc. - typically a red (#F47067)
 # COLOR_WARN2 => Redacted messages - typically a red or light orange (#768390)
@@ -19,11 +19,11 @@
 #
 # COLOR_GOOD1 => Encrypted indicator - typically a green (#57AB5A)
 #
-# COLOR_TEXT1 => Primary text color (#ADBAC7)
-# COLOR_TEXT2 => Contrast text color, should differ from COLOR_TEXT1 (#539BF5)
-# COLOR_TEXT3 => Alternate text color (#B083F0)
-# COLOR_TEXT4 => Alternate text color (#39C5CF)
-# COLOR_TEXT5 => Alternate text color (#C69026)
+# COLOR_TEXT1 => Primary text color (#C9D1D9)
+# COLOR_TEXT2 => Contrast text color (#388BFD)
+# COLOR_TEXT3 => Alternate text color (#A371F7)
+# COLOR_TEXT4 => Alternate text color (#2A9D9A)
+# COLOR_TEXT5 => Alternate text color (#BB8009)
 #
 #
 [theme.users]
@@ -42,35 +42,37 @@ colors = [
 color = "#ADBAC7"
 
 [theme.selected]
-background = "#2D333B"
+background = "#30363D"
 modifiers = ["~reversed"]
 
 [theme.completion]
-default.background = "#373E47"
-default.color = "#768390"
-selected.background = "#2D333B"
+default.background = "#484F58"
+default.color = "#8B949E"
+selected.background = "#30363D"
 selected.color = "#ADBAC7"
 
 [theme.timeline]
-redacted.color = "#768390"
+time.color = "#545D68"
+redacted.color = "#6E7681"
 
 [theme.messages]
-code.color = "#539BF5"
-code.background = "#2D333B"
-emphasis.color = "#39C5CF"
-strong.color = "#B083F0"
+code.color = "#388BFD"
+code.background = "#30363D"
+emphasis.color = "#2A9D9A"
+strong.color = "#A371F7"
 
 [theme.rooms]
 default.color = "#ADBAC7"
-labels.color = "#39C5CF"
-unread.name.color = "#539BF5"
-unread.number.color = "#39C5CF"
-mention.number.color = "#F47067"
-notification.number.color = "#DAAA3F"
-marked_unread.number.color = "#57AB5A"
+labels.color = "#2A9D9A"
+tree_guides.color = "#2D333B"
+unread.name.color = "#388BFD"
+unread.number.color = "#2A9D9A"
+mention.number.color = "#F85149"
+notification.number.color = "#BB8009"
+marked_unread.number.color = "#2EA043"
 
 [theme.windows]
-border.color = "#768390"
+border.color = "#2D333B"
 title.color = "#ADBAC7"
 
 [theme.encryption]

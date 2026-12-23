@@ -813,9 +813,8 @@ impl<'a> MessageFormatter<'a> {
                     space_span(settings.tunables.time_gutter_width, Style::default())
                 });
 
-                let mut line = vec![user_gutter];
+                let mut line = vec![time, Span::raw(" "), user_gutter, Span::raw("│ ")];
                 line.extend(prev_line.spans);
-                line.push(time);
 
                 // Show read receipts.
                 let user_char =
@@ -836,9 +835,8 @@ impl<'a> MessageFormatter<'a> {
             MessageColumns::Three => {
                 let time = self.time.take().unwrap_or_else(|| Span::from(""));
 
-                let mut line = vec![user_gutter];
+                let mut line = vec![time, Span::raw(" "), user_gutter, Span::raw("│ ")];
                 line.extend(prev_line.spans);
-                line.push(time);
 
                 text.lines.push(Line::from(line))
             },

@@ -103,6 +103,7 @@ enable_title = true
 style = "config"
 # Room selections from list windows can be redirected into a named pane.
 open_rooms_in = "main"
+follow_room_members_in = "members"
 
 [[layout.tabs]]
 window = "iamb://dms"

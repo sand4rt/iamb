@@ -22,7 +22,8 @@
                     "length": 20
                   }
                 ],
-                "length": 20
+                "length": 20,
+                "axis": "vertical"
               },
               {
                 "type": "split",
@@ -38,7 +39,8 @@
                     "length": 20
                   }
                 ],
-                "length": 20
+                "length": 20,
+                "axis": "vertical"
               },
               {
                 "type": "split",
@@ -54,10 +56,12 @@
                     "length": 20
                   }
                 ],
-                "length": 20
+                "length": 20,
+                "axis": "vertical"
               }
             ],
-            "length": 40
+            "length": 40,
+            "axis": "horizontal"
           },
           {
             "type": "split",
@@ -78,13 +82,16 @@
                 "length": 20
               }
             ],
-            "length": 20
+            "length": 20,
+            "axis": "horizontal"
           }
         ],
-        "length": 60
+        "length": 60,
+        "axis": "vertical"
       }
     ],
-    "length": null
+    "length": null,
+    "axis": "vertical"
   },
   "focused": 3,
   "zoomed": false

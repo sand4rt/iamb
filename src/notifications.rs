@@ -1,7 +1,9 @@
+use std::path::PathBuf;
 use std::time::SystemTime;
 
 use matrix_sdk::EncryptionState;
 use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedTimelineEvent;
+use matrix_sdk::media::{MediaFormat, MediaRequestParameters, MediaThumbnailSettings};
 use matrix_sdk::notification_settings::{
     IsEncrypted,
     IsOneToOne,
@@ -73,8 +75,8 @@ pub async fn register_notifications(
                 let room_id = room.room_id().to_owned();
                 match notification.event {
                     RawAnySyncOrStrippedTimelineEvent::Sync(e) => {
-                        match parse_full_notification(e, room, &store).await {
-                            Ok((summary, body, server_ts, mentions)) => {
+                        match parse_full_notification(e, room.clone(), &store).await {
+                            Ok((summary, body, server_ts, mentions, sender_id)) => {
                                 if server_ts < startup_ts {
                                     return;
                                 }
@@ -96,8 +98,21 @@ pub async fn register_notifications(
                                     return;
                                 }
 
-                                send_notification(&notify_via, &summary, &body, room_id, &store)
-                                    .await;
+                                let avatar = if notify_via.desktop {
+                                    sender_avatar(&room, &sender_id, &store).await
+                                } else {
+                                    None
+                                };
+
+                                send_notification(
+                                    &notify_via,
+                                    &summary,
+                                    &body,
+                                    avatar,
+                                    room_id,
+                                    &store,
+                                )
+                                .await;
                             },
                             Err(err) => {
                                 tracing::error!("Failed to extract notification data: {err}")
@@ -118,16 +133,17 @@ async fn send_notification(
     via: &NotifyVia,
     summary: &str,
     body: &str,
+    avatar: Option<PathBuf>,
     room_id: OwnedRoomId,
     store: &AsyncProgramStore,
 ) {
     #[cfg(feature = "desktop")]
     if via.desktop {
-        send_notification_desktop(summary, body, room_id, store).await;
+        send_notification_desktop(summary, body, avatar, room_id, store).await;
     }
     #[cfg(not(feature = "desktop"))]
     {
-        let _ = (summary, body, IAMB_XDG_NAME);
+        let _ = (summary, body, avatar, IAMB_XDG_NAME);
     }
 
     if via.bell {
@@ -145,6 +161,7 @@ async fn send_notification_bell(store: &AsyncProgramStore) {
 async fn send_notification_desktop(
     summary: &str,
     body: &str,
+    avatar: Option<PathBuf>,
     room_id: OwnedRoomId,
     store: &AsyncProgramStore,
 ) {
@@ -157,6 +174,11 @@ async fn send_notification_desktop(
         .appname(IAMB_XDG_NAME)
         .icon(IAMB_XDG_NAME)
         .action("default", "default");
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if let Some(path) = avatar.as_deref().and_then(|p| p.to_str()) {
+        desktop_notification.image_path(path);
+    }
 
     if let Some(sound_hint) = &settings.tunables.notifications.sound_hint {
         desktop_notification.sound_name(sound_hint);
@@ -260,10 +282,11 @@ pub async fn parse_full_notification(
     event: Raw<AnySyncTimelineEvent>,
     room: MatrixRoom,
     store: &AsyncProgramStore,
-) -> IambResult<(String, Option<String>, MilliSecondsSinceUnixEpoch, Mentions)> {
+) -> IambResult<(String, Option<String>, MilliSecondsSinceUnixEpoch, Mentions, OwnedUserId)> {
     let event = event.deserialize().map_err(IambError::from)?;
 
     let server_ts = event.origin_server_ts();
+    let sender_id = event.sender().to_owned();
 
     let mut locked = store.lock().await;
     let ChatStore { rooms, settings, .. } = &mut locked.application;
@@ -300,7 +323,44 @@ pub async fn parse_full_notification(
         Default::default()
     };
 
-    return Ok((summary, body, server_ts, mentions));
+    return Ok((summary, body, server_ts, mentions, sender_id));
+}
+
+/// Fetch, and cache on disk, a thumbnail of the sender's room avatar.
+async fn sender_avatar(
+    room: &MatrixRoom,
+    user_id: &UserId,
+    store: &AsyncProgramStore,
+) -> Option<PathBuf> {
+    let member = room.get_member_no_sync(user_id).await.ok()??;
+    let url = member.avatar_url()?.to_owned();
+
+    let dir = store.lock().await.application.settings.dirs.cache.join("avatars");
+    let name: String = url
+        .as_str()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
+    let path = dir.join(name);
+    if tokio::fs::try_exists(&path).await.unwrap_or(false) {
+        return Some(path);
+    }
+
+    let req = MediaRequestParameters {
+        source: MediaSource::Plain(url),
+        format: MediaFormat::Thumbnail(MediaThumbnailSettings::new(96u32.into(), 96u32.into())),
+    };
+    let bytes = match room.client().media().get_media_content(&req, true).await {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            tracing::warn!("Failed to fetch avatar for {user_id}: {err}");
+            return None;
+        },
+    };
+
+    tokio::fs::create_dir_all(&dir).await.ok()?;
+    tokio::fs::write(&path, bytes).await.ok()?;
+    Some(path)
 }
 
 pub fn event_notification_body(event: &AnySyncTimelineEvent, sender_name: &str) -> Option<String> {

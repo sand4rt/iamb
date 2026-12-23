@@ -55,6 +55,34 @@ fn windex(count: &Count, ctx: &EditContext) -> usize {
     ctx.resolve(count).saturating_sub(1)
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+/// Direction in which the children of a configured split are arranged.
+pub enum LayoutAxis {
+    /// Arrange children from top to bottom.
+    Horizontal,
+    /// Arrange children from left to right.
+    Vertical,
+}
+
+impl From<Axis> for LayoutAxis {
+    fn from(axis: Axis) -> Self {
+        match axis {
+            Axis::Horizontal => Self::Horizontal,
+            Axis::Vertical => Self::Vertical,
+        }
+    }
+}
+
+impl From<LayoutAxis> for Axis {
+    fn from(axis: LayoutAxis) -> Self {
+        match axis {
+            LayoutAxis::Horizontal => Self::Horizontal,
+            LayoutAxis::Vertical => Self::Vertical,
+        }
+    }
+}
+
 fn slopped_length(base: u16, count: u16, slop: &mut u16) -> u16 {
     let slopped = count.min(*slop);
     let length = base * count + slopped;
@@ -84,15 +112,29 @@ where
         lenrem.saturating_sub(winrem * MIN_WIN_LEN).min(sd.length)
     }
 
+    let flexible = lengths.iter().position(|length| length.length == 0);
+    let fixed_total = lengths
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| Some(*index) != flexible)
+        .map(|(_, length)| length.length)
+        .sum::<u16>();
+
     match X::axis() {
         Axis::Horizontal => {
             let mut carea = rect_zero_height(area);
             let mut iter = lengths.iter();
             let mut rem = area.height;
 
+            let mut index = 0;
             let mut f = |value: &mut Value<W, X, Y>| {
                 let size = iter.next().unwrap();
-                let height = winlen(size, iter.as_slice().len() as u16, rem);
+                let height = if flexible == Some(index) {
+                    area.height.saturating_sub(fixed_total)
+                } else {
+                    winlen(size, iter.as_slice().len() as u16, rem)
+                };
+                index += 1;
 
                 carea = rect_down(carea, height);
                 rem -= height;
@@ -107,9 +149,15 @@ where
             let mut iter = lengths.iter();
             let mut rem = area.width;
 
+            let mut index = 0;
             let mut f = |value: &mut Value<W, X, Y>| {
                 let size = iter.next().unwrap();
-                let width = winlen(size, iter.as_slice().len() as u16, rem);
+                let width = if flexible == Some(index) {
+                    area.width.saturating_sub(fixed_total)
+                } else {
+                    winlen(size, iter.as_slice().len() as u16, rem)
+                };
+                index += 1;
 
                 carea = rect_right(carea, width);
                 rem -= width;
@@ -1150,6 +1198,11 @@ pub enum WindowLayoutDescription<I: ApplicationInfo> {
 
         /// The length of this container within the parent split.
         length: Option<u16>,
+
+        /// The axis along which child windows are arranged. When omitted, preserve the legacy
+        /// alternating-axis behavior.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        axis: Option<LayoutAxis>,
     },
 }
 
@@ -1181,6 +1234,7 @@ where
                 WindowLayoutDescription::Split {
                     children: tree.iter().map(Self::from).collect(),
                     length,
+                    axis: Some(Y::axis().into()),
                 }
             },
         }
@@ -1204,7 +1258,8 @@ where
 
                 Ok(v)
             },
-            WindowLayoutDescription::Split { children, .. } => {
+            WindowLayoutDescription::Split { children, axis, .. } => {
+                let _axis = axis.map(Axis::from).unwrap_or_else(Y::axis);
                 let mut layout: AxisTree<W, Y, X> = None;
                 let sizes = children
                     .iter()
@@ -1315,7 +1370,11 @@ where
 
         let Some(root) = &self.root else {
             return WindowLayoutRoot {
-                layout: WindowLayoutDescription::Split { children, length: None },
+                layout: WindowLayoutDescription::Split {
+                    children,
+                    length: None,
+                    axis: Some(LayoutAxis::Vertical),
+                },
                 focused,
                 zoomed,
             };
@@ -1326,7 +1385,11 @@ where
         }
 
         return WindowLayoutRoot {
-            layout: WindowLayoutDescription::Split { children, length: None },
+            layout: WindowLayoutDescription::Split {
+                children,
+                length: None,
+                axis: Some(LayoutAxis::Vertical),
+            },
             focused,
             zoomed,
         };
@@ -1981,6 +2044,7 @@ pub struct WindowLayout<'a, W: Window<I>, I: ApplicationInfo> {
     focused: bool,
 
     borders: bool,
+    separators: bool,
     border_style: Style,
     border_style_focused: Style,
     border_type: BorderType,
@@ -2000,6 +2064,7 @@ where
             store,
             focused: false,
             borders: false,
+            separators: false,
             border_style: Style::default(),
             border_style_focused: Style::default(),
             border_type: BorderType::Plain,
@@ -2035,6 +2100,12 @@ where
     /// Indicate whether to draw borders around windows.
     pub fn borders(mut self, borders: bool) -> Self {
         self.borders = borders;
+        self
+    }
+
+    /// Draw Neovim-style separators between adjacent windows without outer borders or titles.
+    pub fn separators(mut self, separators: bool) -> Self {
+        self.separators = separators;
         self
     }
 
@@ -2095,6 +2166,33 @@ where
         };
 
         node.for_each_value(&mut f);
+
+        if self.separators {
+            let style = self.border_style;
+            let mut previous: Option<Rect> = None;
+            let mut draw = |value: &mut Value<WindowSlot<W>, X, Y>| {
+                let area = value.area();
+                if previous.is_some() {
+                    match X::axis() {
+                        Axis::Vertical if area.x > _outer.x => {
+                            let x = area.x.saturating_sub(1);
+                            for y in _outer.y.._outer.bottom() {
+                                buf[(x, y)].set_char('│').set_style(style);
+                            }
+                        },
+                        Axis::Horizontal if area.y > _outer.y => {
+                            let y = area.y.saturating_sub(1);
+                            for x in _outer.x.._outer.right() {
+                                buf[(x, y)].set_char('─').set_style(style);
+                            }
+                        },
+                        _ => {},
+                    }
+                }
+                previous = Some(area);
+            };
+            node.for_each_value(&mut draw);
+        }
     }
 }
 
@@ -3109,6 +3207,7 @@ mod tests {
                                     Window { window: Some(1), length: Some(20) },
                                 ],
                                 length: Some(20),
+                                axis: Some(LayoutAxis::Vertical),
                             },
                             Split {
                                 children: vec![
@@ -3116,6 +3215,7 @@ mod tests {
                                     Window { window: Some(3), length: Some(20) },
                                 ],
                                 length: Some(20),
+                                axis: Some(LayoutAxis::Vertical),
                             },
                             Split {
                                 children: vec![
@@ -3123,9 +3223,11 @@ mod tests {
                                     Window { window: Some(5), length: Some(20) },
                                 ],
                                 length: Some(20),
+                                axis: Some(LayoutAxis::Vertical),
                             },
                         ],
                         length: Some(40),
+                        axis: Some(LayoutAxis::Horizontal),
                     },
                     Split {
                         children: vec![
@@ -3134,11 +3236,14 @@ mod tests {
                             Window { window: Some(8), length: Some(20) },
                         ],
                         length: Some(20),
+                        axis: Some(LayoutAxis::Horizontal),
                     },
                 ],
                 length: Some(60),
+                axis: Some(LayoutAxis::Vertical),
             }],
             length: None,
+            axis: Some(LayoutAxis::Vertical),
         };
         assert_eq!(desc1.layout, exp);
         assert_eq!(desc1.focused, 3);
@@ -3155,5 +3260,102 @@ mod tests {
         let serialized = serde_json::to_string_pretty(&desc1).unwrap();
         let exp = include_str!("../../tests/window-layout.json");
         assert_eq!(serialized, exp.trim_end());
+    }
+
+    #[test]
+    fn test_zen_three_column_layout_uses_fixed_sidebar_widths() {
+        use WindowLayoutDescription::{Split, Window};
+
+        let (mut store, _) = mkstorectx();
+        let desc = Split {
+            children: vec![Split {
+                children: vec![
+                    Window { window: Some(0), length: Some(32) },
+                    Window { window: Some(1), length: None },
+                    Window { window: Some(2), length: Some(20) },
+                ],
+                length: None,
+                axis: None,
+            }],
+            length: None,
+            axis: None,
+        };
+        let area = Rect::new(0, 0, 120, 40);
+        let mut layout = desc.to_layout::<TestWindow>(Some(area), &mut store).unwrap();
+        let mut buffer = Buffer::empty(area);
+
+        WindowLayout::new(&mut store).render(area, &mut buffer, &mut layout);
+
+        assert_eq!(layout.root.get(0).unwrap().get().term_area, Rect::new(0, 0, 32, 40));
+        assert_eq!(layout.root.get(1).unwrap().get().term_area, Rect::new(32, 0, 68, 40));
+        assert_eq!(layout.root.get(2).unwrap().get().term_area, Rect::new(100, 0, 20, 40));
+    }
+
+    #[test]
+    fn test_zen_three_column_layout_restores_after_zoom() {
+        use WindowLayoutDescription::{Split, Window};
+
+        let (mut store, _) = mkstorectx();
+        let desc = Split {
+            children: vec![Split {
+                children: vec![
+                    Window { window: Some(0), length: Some(32) },
+                    Window { window: Some(1), length: None },
+                    Window { window: Some(2), length: Some(20) },
+                ],
+                length: None,
+                axis: None,
+            }],
+            length: None,
+            axis: None,
+        };
+        let area = Rect::new(0, 0, 120, 40);
+        let mut layout = desc.to_layout::<TestWindow>(Some(area), &mut store).unwrap();
+        let mut buffer = Buffer::empty(area);
+
+        layout._focus(1);
+        layout.zoom = true;
+        WindowLayout::new(&mut store).render(area, &mut buffer, &mut layout);
+        assert_eq!(layout.root.get(1).unwrap().get().term_area, area);
+
+        layout.zoom = false;
+        WindowLayout::new(&mut store).render(area, &mut buffer, &mut layout);
+        assert_eq!(layout.root.get(0).unwrap().get().term_area, Rect::new(0, 0, 32, 40));
+        assert_eq!(layout.root.get(1).unwrap().get().term_area, Rect::new(32, 0, 68, 40));
+        assert_eq!(layout.root.get(2).unwrap().get().term_area, Rect::new(100, 0, 20, 40));
+    }
+
+    #[test]
+    fn test_zen_three_column_layout_draws_only_shared_separators() {
+        use WindowLayoutDescription::{Split, Window};
+
+        let (mut store, _) = mkstorectx();
+        let desc = Split {
+            children: vec![Split {
+                children: vec![
+                    Window { window: Some(0), length: Some(32) },
+                    Window { window: Some(1), length: None },
+                    Window { window: Some(2), length: Some(20) },
+                ],
+                length: None,
+                axis: None,
+            }],
+            length: None,
+            axis: None,
+        };
+        let area = Rect::new(0, 0, 120, 4);
+        let mut layout = desc.to_layout::<TestWindow>(Some(area), &mut store).unwrap();
+        let mut buffer = Buffer::empty(area);
+
+        WindowLayout::new(&mut store)
+            .separators(true)
+            .render(area, &mut buffer, &mut layout);
+
+        for y in 0..area.height {
+            assert_eq!(buffer[(31, y)].symbol(), "│");
+            assert_eq!(buffer[(99, y)].symbol(), "│");
+            assert_ne!(buffer[(0, y)].symbol(), "│");
+            assert_ne!(buffer[(119, y)].symbol(), "│");
+        }
     }
 }

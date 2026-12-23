@@ -757,6 +757,8 @@ where
     completion_style: Style,
     completion_style_selected: Style,
 
+    shared_input: bool,
+
     focused: bool,
 
     _p: PhantomData<(W, I)>,
@@ -792,6 +794,8 @@ where
 
             completion_style: Style::reset().add_modifier(StyleModifier::REVERSED),
             completion_style_selected: Style::reset().fg(Color::Yellow).bg(Color::Black),
+
+            shared_input: false,
 
             focused: true,
             _p: PhantomData,
@@ -877,6 +881,13 @@ where
     /// Since this will be drawn over other content it should probably include [`Style::reset()`].
     pub fn completion_style_selected(mut self, style: Style) -> Self {
         self.completion_style_selected = style;
+        self
+    }
+
+    /// Use the bottom command-bar row for the active window's primary input
+    /// whenever command or search mode is not active.
+    pub fn shared_input(mut self, shared: bool) -> Self {
+        self.shared_input = shared;
         self
     }
 
@@ -998,6 +1009,7 @@ where
                 .border_type(self.border_type)
                 .border_type_focused(self.border_type_focused.unwrap_or(self.border_type))
                 .borders(self.borders)
+                .separators(!self.borders)
                 .render(winarea, buf, tab);
         }
 
@@ -1016,17 +1028,27 @@ where
             state.last_message = false;
             self.showmode
         } else if let Some((s, style)) = state.messages.last() {
-            Some(Span::styled(s, *style))
+            Some(Span::styled(s.clone(), *style))
         } else {
             None
         };
 
-        CommandBar::new()
-            .focus(focused == CurrentFocus::Command)
-            .status(status)
-            .style(self.cmdbar_style)
-            .prompt_style(self.cmdbar_style.patch(self.cmdbar_prompt_style.unwrap_or_default()))
-            .render(cmdarea, buf, &mut state.cmdbar);
+        let shared_drawn = if self.shared_input && focused == CurrentFocus::Window {
+            state.current_window_mut().ok().is_some_and(|window| {
+                window.draw_shared_input(cmdarea, buf, self.focused, self.store)
+            })
+        } else {
+            false
+        };
+
+        if !shared_drawn {
+            CommandBar::new()
+                .focus(focused == CurrentFocus::Command)
+                .status(status)
+                .style(self.cmdbar_style)
+                .prompt_style(self.cmdbar_style.patch(self.cmdbar_prompt_style.unwrap_or_default()))
+                .render(cmdarea, buf, &mut state.cmdbar);
+        }
 
         // Render completion list last so it's drawn on top of the windows.
         if let Some(ref mut completions) = compls {
@@ -1049,5 +1071,145 @@ where
                 },
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::TermOffset;
+
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    enum TestApp {}
+
+    impl ApplicationInfo for TestApp {
+        type Error = String;
+        type Action = ();
+        type Store = ();
+        type WindowId = ();
+        type ContentId = ();
+
+        fn content_of_command(_: CommandType) {}
+    }
+
+    #[derive(Clone, Default)]
+    struct TestWindow {
+        window_area: Rect,
+        input_area: Option<Rect>,
+    }
+
+    impl TerminalCursor for TestWindow {
+        fn get_term_cursor(&self) -> Option<TermOffset> {
+            None
+        }
+
+        fn hide_term_cursor(&self) -> bool {
+            false
+        }
+    }
+
+    impl WindowOps<TestApp> for TestWindow {
+        fn dup(&self, _: &mut Store<TestApp>) -> Self {
+            self.clone()
+        }
+
+        fn close(&mut self, _: CloseFlags, _: &mut Store<TestApp>) -> bool {
+            true
+        }
+
+        fn draw(&mut self, area: Rect, _: &mut Buffer, _: bool, _: &mut Store<TestApp>) {
+            self.window_area = area;
+        }
+
+        fn draw_shared_input(
+            &mut self,
+            area: Rect,
+            buf: &mut Buffer,
+            _: bool,
+            _: &mut Store<TestApp>,
+        ) -> bool {
+            self.input_area = Some(area);
+            buf.set_string(area.x, area.y, "> message", Style::default());
+            true
+        }
+
+        fn get_completions(&self) -> Option<CompletionList> {
+            None
+        }
+
+        fn get_cursor_word(&self, _: &WordStyle) -> Option<String> {
+            None
+        }
+
+        fn get_selected_word(&self) -> Option<String> {
+            None
+        }
+
+        fn write(
+            &mut self,
+            _: Option<&str>,
+            _: WriteFlags,
+            _: &mut Store<TestApp>,
+        ) -> UIResult<EditInfo, TestApp> {
+            Ok(None)
+        }
+    }
+
+    impl Window<TestApp> for TestWindow {
+        fn id(&self) {}
+
+        fn get_win_title(&self, _: &mut Store<TestApp>) -> Line<'_> {
+            Line::default()
+        }
+
+        fn open(_: (), _: OpenFlags, _: &mut Store<TestApp>) -> UIResult<Self, TestApp> {
+            Ok(Self::default())
+        }
+
+        fn find(_: String, _: OpenFlags, _: &mut Store<TestApp>) -> UIResult<Self, TestApp> {
+            Ok(Self::default())
+        }
+
+        fn posn(_: usize, _: OpenFlags, _: &mut Store<TestApp>) -> UIResult<Self, TestApp> {
+            Ok(Self::default())
+        }
+
+        fn unnamed(_: OpenFlags, _: &mut Store<TestApp>) -> UIResult<Self, TestApp> {
+            Ok(Self::default())
+        }
+    }
+
+    #[test]
+    fn shared_input_uses_screen_bottom_row() {
+        let area = Rect::new(0, 0, 40, 8);
+        let mut buffer = Buffer::empty(area);
+        let mut store = Store::<TestApp>::default();
+        let cmdbar = CommandBarState::new(&mut store);
+        let mut state = ScreenState::new(TestWindow::default(), cmdbar);
+
+        Screen::new(&mut store)
+            .shared_input(true)
+            .render(area, &mut buffer, &mut state);
+
+        let window = state.current_window().unwrap();
+        assert_eq!(window.window_area, Rect::new(0, 0, 40, 7));
+        assert_eq!(window.input_area, Some(Rect::new(0, 7, 40, 1)));
+        assert_eq!(buffer[(0, 7)].symbol(), ">");
+    }
+
+    #[test]
+    fn command_mode_replaces_shared_input() {
+        let area = Rect::new(0, 0, 40, 8);
+        let mut buffer = Buffer::empty(area);
+        let mut store = Store::<TestApp>::default();
+        let cmdbar = CommandBarState::new(&mut store);
+        let mut state = ScreenState::new(TestWindow::default(), cmdbar);
+        state.focused = CurrentFocus::Command;
+
+        Screen::new(&mut store)
+            .shared_input(true)
+            .render(area, &mut buffer, &mut state);
+
+        assert_eq!(state.current_window().unwrap().input_area, None);
     }
 }

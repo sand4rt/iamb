@@ -101,13 +101,19 @@ fn config_tab_to_desc(
 
             WindowLayoutDescription::Window { window, length }
         },
-        config::WindowLayout::Split { split, length } => {
+        config::WindowLayout::Split { split, axis, length } => {
             let children = split
                 .into_iter()
                 .map(|child| config_tab_to_desc(child, store))
                 .collect::<IambResult<Vec<_>>>()?;
 
-            WindowLayoutDescription::Split { children, length }
+            let children = if matches!(axis, Some(modalkit_ratatui::windows::LayoutAxis::Vertical))
+            {
+                vec![WindowLayoutDescription::Split { children, length: None, axis: None }]
+            } else {
+                children
+            };
+            WindowLayoutDescription::Split { children, length, axis: None }
         },
     };
 
@@ -328,7 +334,7 @@ impl Application {
             let screen = Screen::new(store)
                 .show_dialog(dialogstr)
                 .show_mode(modestr)
-                .borders(true)
+                .borders(false)
                 .border_style(theme.windows.border)
                 .border_style_focused(theme.windows.border_focused)
                 .border_type(theme.windows.border_line)
@@ -340,6 +346,7 @@ impl Application {
                 .tab_style_focused(theme.tabs.title_focused)
                 .completion_style(theme.completion.default)
                 .completion_style_selected(theme.completion.selected)
+                .shared_input(true)
                 .focus(focused);
             f.render_stateful_widget(screen, area, sstate);
 
@@ -510,9 +517,10 @@ impl Application {
             Action::Window(cmd) => {
                 if let (
                     Some(target),
-                    WindowAction::Switch(OpenTarget::Application(IambId::Room(..)), flags),
+                    WindowAction::Switch(OpenTarget::Application(IambId::Room(room, ..)), flags),
                 ) = (store.application.settings.layout.room_target(), &cmd)
                 {
+                    let room = room.clone();
                     self.screen.switch_window_at(
                         target,
                         match &cmd {
@@ -521,7 +529,20 @@ impl Application {
                         },
                         *flags,
                         store,
-                    )?
+                    )?;
+
+                    if let Some(target) = store.application.settings.layout.members_target() &&
+                        let Ok(room_id) = OwnedRoomId::try_from(room.as_str())
+                    {
+                        self.screen.switch_window_at(
+                            target,
+                            &OpenTarget::Application(IambId::MemberList(room_id)),
+                            OpenFlags::NONE,
+                            store,
+                        )?;
+                    }
+
+                    None
                 } else {
                     self.screen.window_command(&cmd, &ctx, store)?
                 }

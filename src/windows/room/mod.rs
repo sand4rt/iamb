@@ -1052,7 +1052,13 @@ impl WindowOps<IambInfo> for RoomState {
 
         match self {
             RoomState::Chat(chat) => {
-                chat.draw(area, buf, focused, store);
+                let inner = Rect::new(
+                    area.x.saturating_add(1),
+                    area.y,
+                    area.width.saturating_sub(2),
+                    area.height,
+                );
+                chat.draw(inner, buf, focused, store);
             },
             RoomState::NotJoined(state) => {
                 NotJoined::new(store).render(area, buf, state);
@@ -1063,6 +1069,19 @@ impl WindowOps<IambInfo> for RoomState {
             RoomState::Space(space) => {
                 Space::new(store).focus(focused).render(area, buf, space);
             },
+        }
+    }
+
+    fn draw_shared_input(
+        &mut self,
+        area: Rect,
+        buf: &mut Buffer,
+        focused: bool,
+        store: &mut ProgramStore,
+    ) -> bool {
+        match self {
+            RoomState::Chat(chat) => chat.draw_shared_input(area, buf, focused, store),
+            _ => false,
         }
     }
 

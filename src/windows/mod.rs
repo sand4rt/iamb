@@ -17,6 +17,7 @@ use matrix_sdk::ruma::events::room::member::MembershipState;
 use matrix_sdk::ruma::events::room::power_levels::UserPowerLevel;
 use matrix_sdk::ruma::room::RoomType as MatrixRoomType;
 use matrix_sdk::ruma::{RoomAliasId, RoomOrAliasId};
+use modalkit::editing::completion::CompletionMap;
 use modalkit::editing::context::EditContext;
 use modalkit_ratatui::Window;
 use modalkit_ratatui::list::{List, ListCursor, ListItem, ListState};
@@ -530,7 +531,7 @@ pub enum IambWindow {
     SpaceList(RoomListState),
     ToplevelSpaceList(RoomListState),
     Welcome(WelcomeState),
-    ChatList(RoomListState),
+    ChatList(ChatTreeState),
     UnreadList(RoomListState),
     MentionsList(RoomListState),
     InvitesList(RoomListState),
@@ -599,9 +600,8 @@ impl IambWindow {
             IambWindow::RoomList(state) => state.get().map(|state| state.room_id()),
             IambWindow::SpaceList(state) => state.get().map(|state| state.room_id()),
             IambWindow::ToplevelSpaceList(state) => state.get().map(|state| state.room_id()),
-            IambWindow::ChatList(state) | IambWindow::UnreadList(state) => {
-                state.get().map(|state| state.room_id())
-            },
+            IambWindow::ChatList(state) => state.get().map(ChatTreeItem::room_id),
+            IambWindow::UnreadList(state) => state.get().map(|state| state.room_id()),
 
             _ => None,
         };
@@ -652,6 +652,8 @@ pub type MemberListState = ListState<MemberItem, IambInfo>;
 pub type PinnedListState = ListState<PinnedItem, IambInfo>;
 
 pub type RoomListState = ListState<GenericRoomItem, IambInfo>;
+
+pub type ChatTreeState = ListState<ChatTreeItem, IambInfo>;
 
 pub type VerifyListState = ListState<VerifyItem, IambInfo>;
 
@@ -812,13 +814,19 @@ impl WindowOps<IambInfo> for IambWindow {
                     "Loading members..."
                 };
 
+                let inner = Rect::new(
+                    area.x.saturating_add(1),
+                    area.y,
+                    area.width.saturating_sub(2),
+                    area.height,
+                );
                 List::new(store)
                     .empty_message(empty)
                     .empty_alignment(Alignment::Center)
                     .focus(focused)
                     .style(default_list_style)
                     .selected_style(selected_style)
-                    .render(area, buf, state);
+                    .render(inner, buf, state);
             },
             IambWindow::PinnedList(state, room_id, last_fetch) => {
                 let info = store.application.rooms.get_or_default(room_id.clone());
@@ -879,23 +887,72 @@ impl WindowOps<IambInfo> for IambWindow {
                     .render(area, buf, state);
             },
             IambWindow::ChatList(state) => {
-                let mut items = sync_info
-                    .rooms
-                    .iter()
-                    .chain(sync_info.dms.iter())
-                    .map(|room| {
+                let fields = &settings.tunables.sort.chats;
+                let make_item =
+                    |room: &MatrixRoom, rooms: &mut CompletionMap<OwnedRoomId, RoomInfo>| {
                         GenericRoomItem::new(
                             room,
                             rooms.get_or_default(room.room_id().to_owned()),
                             client,
                             spaces,
                         )
-                    })
-                    .collect::<Vec<_>>();
+                    };
 
-                let fields = &settings.tunables.sort.chats;
-                items.sort_by(|a, b| room_fields_cmp(a, b, fields, collator));
-                items.iter_mut().for_each(|i| i.set_section(fields));
+                let mut items = Vec::new();
+                let mut dms =
+                    sync_info.dms.iter().map(|room| make_item(room, rooms)).collect::<Vec<_>>();
+                dms.sort_by(|a, b| room_fields_cmp(a, b, fields, collator));
+                let dms_len = dms.len();
+                items.extend(dms.into_iter().enumerate().map(|(idx, room)| {
+                    if idx + 1 == dms_len {
+                        ChatTreeItem::last_room(room, 1)
+                    } else {
+                        ChatTreeItem::room(room, 1)
+                    }
+                }));
+
+                let mut child_ids = HashSet::new();
+                for space in &sync_info.spaces {
+                    let space_id = space.room_id();
+                    items.push(ChatTreeItem::space(make_item(space, rooms), 0));
+
+                    let mut children = spaces
+                        .get(space_id)
+                        .into_iter()
+                        .flat_map(|info| info.children.keys())
+                        .filter_map(|room_id| client.get_room(room_id))
+                        .filter(|room| !room.is_space())
+                        .map(|room| {
+                            child_ids.insert(room.room_id().to_owned());
+                            make_item(&room, rooms)
+                        })
+                        .collect::<Vec<_>>();
+                    children.sort_by(|a, b| room_fields_cmp(a, b, fields, collator));
+                    let children_len = children.len();
+                    items.extend(children.into_iter().enumerate().map(|(idx, room)| {
+                        if idx + 1 == children_len {
+                            ChatTreeItem::last_room(room, 1)
+                        } else {
+                            ChatTreeItem::room(room, 1)
+                        }
+                    }));
+                }
+
+                let mut rooms_without_space = sync_info
+                    .rooms
+                    .iter()
+                    .filter(|room| !child_ids.contains(room.room_id()))
+                    .map(|room| make_item(room, rooms))
+                    .collect::<Vec<_>>();
+                rooms_without_space.sort_by(|a, b| room_fields_cmp(a, b, fields, collator));
+                let rooms_len = rooms_without_space.len();
+                items.extend(rooms_without_space.into_iter().enumerate().map(|(idx, room)| {
+                    if idx + 1 == rooms_len {
+                        ChatTreeItem::last_room(room, 0)
+                    } else {
+                        ChatTreeItem::room(room, 0)
+                    }
+                }));
 
                 state.set(items);
                 state.set_ignorecase(settings.tunables.ignorecase);
@@ -1098,6 +1155,19 @@ impl WindowOps<IambInfo> for IambWindow {
                     .render(area, buf, state);
             },
             IambWindow::Welcome(state) => state.draw(area, buf, focused, store),
+        }
+    }
+
+    fn draw_shared_input(
+        &mut self,
+        area: Rect,
+        buf: &mut Buffer,
+        focused: bool,
+        store: &mut ProgramStore,
+    ) -> bool {
+        match self {
+            IambWindow::Room(room) => room.draw_shared_input(area, buf, focused, store),
+            _ => false,
         }
     }
 
@@ -1326,7 +1396,7 @@ impl Window<IambInfo> for IambWindow {
                 return Ok(win.into());
             },
             IambId::ChatList => {
-                let list = RoomListState::new(IambBufferId::ChatList, vec![]);
+                let list = ChatTreeState::new(IambBufferId::ChatList, vec![]);
 
                 return Ok(Self::ChatList(list));
             },
@@ -1427,6 +1497,39 @@ pub struct GenericRoomItem {
     unread: UnreadInfo,
     room_type_show: bool,
     room_type: RoomType,
+}
+
+#[derive(Debug, Clone)]
+pub struct ChatTreeItem {
+    room: GenericRoomItem,
+    guides: String,
+}
+
+impl ChatTreeItem {
+    fn room(room: GenericRoomItem, depth: usize) -> Self {
+        Self {
+            room: room.show_room_type(false),
+            guides: format!("{}├╴", "│ ".repeat(depth.saturating_sub(1))),
+        }
+    }
+
+    fn last_room(room: GenericRoomItem, depth: usize) -> Self {
+        Self {
+            room: room.show_room_type(false),
+            guides: format!("{}└╴", "│ ".repeat(depth.saturating_sub(1))),
+        }
+    }
+
+    fn space(room: GenericRoomItem, depth: usize) -> Self {
+        Self {
+            room: room.show_room_type(false),
+            guides: "▾ ".repeat(depth + 1),
+        }
+    }
+
+    fn room_id(&self) -> &RoomId {
+        self.room.room_id()
+    }
 }
 
 impl GenericRoomItem {
@@ -1657,6 +1760,56 @@ impl ListItem<IambInfo> for GenericRoomItem {
 }
 
 impl Promptable<ProgramContext, ProgramStore, IambInfo> for GenericRoomItem {
+    fn prompt(
+        &mut self,
+        act: &PromptAction,
+        ctx: &ProgramContext,
+        _: &mut ProgramStore,
+    ) -> EditResult<Vec<(ProgramAction, ProgramContext)>, IambInfo> {
+        room_prompt(self.room_id(), act, ctx)
+    }
+}
+
+impl Display for ChatTreeItem {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{}", self.room)
+    }
+}
+
+impl ListItem<IambInfo> for ChatTreeItem {
+    type Section = ListSectionHeader;
+
+    fn show<'a>(
+        &'a self,
+        selected: bool,
+        _: &ViewportContext<ListCursor>,
+        store: &'a ProgramStore,
+    ) -> Text<'a> {
+        let theme = &store.application.settings.theme;
+        let (unreads, name_style, _) = unreads_and_style(&self.room.unread, &theme.rooms);
+        let style = theme.selected(name_style, selected);
+        let unreads = if self.room.unread.is_unread() {
+            unreads
+        } else {
+            Span::raw("")
+        };
+        Text::from(Line::from(vec![
+            unreads,
+            Span::styled(self.guides.as_str(), theme.rooms.tree_guides),
+            Span::styled(self.room.name.as_str(), style),
+        ]))
+    }
+
+    fn get_word(&self) -> Option<String> {
+        Some(self.room_id().to_string())
+    }
+
+    fn get_section(&self) -> Option<&Self::Section> {
+        None
+    }
+}
+
+impl Promptable<ProgramContext, ProgramStore, IambInfo> for ChatTreeItem {
     fn prompt(
         &mut self,
         act: &PromptAction,

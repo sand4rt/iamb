@@ -23,6 +23,7 @@ use modalkit::crossterm;
 use modalkit::editing::completion::CompletionMap;
 use modalkit::env::vim::VimMode;
 use modalkit::keybindings::InputKey;
+use modalkit_ratatui::windows::LayoutAxis;
 use ratatui_image::FilterType;
 use ratatui_image::picker::ProtocolType;
 use serde::de::Error as SerdeError;
@@ -1516,6 +1517,8 @@ pub enum WindowLayout {
     Split {
         split: Vec<WindowLayout>,
         #[serde(default)]
+        axis: Option<LayoutAxis>,
+        #[serde(default)]
         length: Option<u16>,
     },
 }
@@ -1553,12 +1556,24 @@ pub enum Layout {
         tabs: Vec<WindowLayout>,
         #[serde(default)]
         open_rooms_in: Option<String>,
+        #[serde(default)]
+        follow_room_members_in: Option<String>,
     },
 }
 
 impl Layout {
     pub fn room_target(&self) -> Option<usize> {
-        let Self::Config { tabs, open_rooms_in: Some(target) } = self else {
+        let Self::Config { tabs, open_rooms_in: Some(target), .. } = self else {
+            return None;
+        };
+        let tab = tabs.first()?;
+        let mut roles = BTreeMap::new();
+        tab.collect_roles(&mut roles, &mut 0);
+        roles.get(target).copied()
+    }
+
+    pub fn members_target(&self) -> Option<usize> {
+        let Self::Config { tabs, follow_room_members_in: Some(target), .. } = self else {
             return None;
         };
         let tab = tabs.first()?;
@@ -2445,6 +2460,7 @@ time_format = "%"
         assert_eq!(res, Layout::Config {
             tabs: vec![WindowLayout::Window { window: user.clone(), length: None, role: None }],
             open_rooms_in: None,
+            follow_room_members_in: None,
         });
 
         let res: Layout = serde_json::from_str(
@@ -2470,6 +2486,7 @@ time_format = "%"
                 WindowLayout::Window { window: user.clone(), length: None, role: None },
                 WindowLayout::Window { window: alias, length: None, role: None },
             ],
+            axis: None,
             length: None,
         };
         let split2 = WindowLayout::Split {
@@ -2477,6 +2494,7 @@ time_format = "%"
                 WindowLayout::Window { window: dms, length: None, role: None },
                 WindowLayout::Window { window: welcome, length: None, role: None },
             ],
+            axis: None,
             length: None,
         };
         let split3 = WindowLayout::Split {
@@ -2484,16 +2502,28 @@ time_format = "%"
                 WindowLayout::Window { window: room, length: None, role: None },
                 split2,
             ],
+            axis: None,
             length: None,
         };
         let tabs = vec![split1, split3];
-        assert_eq!(res, Layout::Config { tabs, open_rooms_in: None });
+        assert_eq!(res, Layout::Config {
+            tabs,
+            open_rooms_in: None,
+            follow_room_members_in: None,
+        });
 
         let res: Layout = serde_json::from_str(
             r#"{"style":"config","open_rooms_in":"main","tabs":[{"split":[{"window":"iamb://welcome","role":"main"},{"window":"iamb://chats","length":28}]}]}"#,
         )
         .unwrap();
         assert_eq!(res.room_target(), Some(0));
+
+        let res: Layout = serde_json::from_str(
+            r#"{"style":"config","open_rooms_in":"main","follow_room_members_in":"members","tabs":[{"split":[{"window":"iamb://chats"},{"window":"iamb://welcome","role":"main"},{"window":"iamb://welcome","role":"members"}]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(res.room_target(), Some(1));
+        assert_eq!(res.members_target(), Some(2));
     }
 
     #[test]
